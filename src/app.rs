@@ -249,6 +249,23 @@ pub fn reveal_config() {
     spawn_reaped(std::process::Command::new("xdg-open").arg(path.parent().unwrap_or(&path)));
 }
 
+/// Turns a Windows verbatim path from `canonicalize` (`\\?\C:\dir`) back
+/// into the ordinary form (`C:\dir`). cmd.exe and PowerShell refuse a
+/// verbatim or UNC working directory, so a shell started in one falls back to
+/// `C:\Windows` instead of the folder that was opened. A network share keeps
+/// its `\\server\share` form. Other platforms never produce the prefix.
+fn strip_verbatim(path: PathBuf) -> PathBuf {
+    let Some(s) = path.to_str() else { return path };
+    if let Some(rest) = s.strip_prefix(r"\\?\UNC\") {
+        return PathBuf::from(format!(r"\\{rest}"));
+    }
+    match s.strip_prefix(r"\\?\") {
+        // Only a drive path: other verbatim forms have no plain spelling.
+        Some(rest) if rest.as_bytes().get(1) == Some(&b':') => PathBuf::from(rest),
+        _ => path,
+    }
+}
+
 /// Runs a short helper such as `open` without waiting for it, and reaps it on
 /// a thread of its own. A child that is spawned and dropped is never waited
 /// for, so each one stays a zombie until Tigriden quits.
@@ -748,7 +765,7 @@ impl App {
     }
 
     pub fn add_session(&mut self, root: PathBuf, persist: bool) {
-        let root = root.canonicalize().unwrap_or(root);
+        let root = root.canonicalize().map(strip_verbatim).unwrap_or(root);
         if persist {
             self.touch_recent(&root);
         }
@@ -3432,5 +3449,20 @@ mod tests {
         App::copy_recursive(&from, &to).unwrap();
         assert!(Path::new(&from.join("file.txt")).exists());
         assert_eq!(std::fs::read_to_string(to.join("file.txt")).unwrap(), "hello");
+    }
+}
+
+#[cfg(test)]
+mod verbatim_tests {
+    use super::strip_verbatim;
+    use std::path::PathBuf;
+
+    #[test]
+    fn drive_and_unc_verbatim_paths_lose_the_prefix() {
+        let f = |s: &str| strip_verbatim(PathBuf::from(s));
+        assert_eq!(f(r"\\?\C:\work\proj"), PathBuf::from(r"C:\work\proj"));
+        assert_eq!(f(r"\\?\UNC\srv\share\p"), PathBuf::from(r"\\srv\share\p"));
+        assert_eq!(f(r"\\?\Volume{abc}\p"), PathBuf::from(r"\\?\Volume{abc}\p"));
+        assert_eq!(f("/Users/me/proj"), PathBuf::from("/Users/me/proj"));
     }
 }
