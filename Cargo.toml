@@ -34,6 +34,11 @@ csv = "1.4"
 hayro = "0.7.1"
 png = { version = "0.18", optional = true }
 
+# Windows has no ~/.Trash; Delete sends files to the Recycle Bin instead.
+[target.'cfg(windows)'.dependencies]
+# The UI thread is already an OLE (apartment-threaded) thread for drag and drop.
+trash = { version = "5", default-features = false, features = ["coinit_apartmentthreaded"] }
+
 [features]
 # Debug aid: dump rendered pane frames as PNGs to $TIGRIDEN_DUMP.
 framedump = ["dep:png"]

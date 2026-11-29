@@ -241,12 +241,7 @@ pub fn reveal_config() {
     if !path.exists() {
         config::save_config(&config());
     }
-    #[cfg(target_os = "macos")]
-    spawn_reaped(std::process::Command::new("open").arg("-R").arg(&path));
-    #[cfg(target_os = "windows")]
-    spawn_reaped(std::process::Command::new("explorer").arg("/select,").arg(&path));
-    #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
-    spawn_reaped(std::process::Command::new("xdg-open").arg(path.parent().unwrap_or(&path)));
+    reveal_in_file_manager(&path);
 }
 
 /// Turns a Windows verbatim path from `canonicalize` (`\\?\C:\dir`) back
@@ -264,6 +259,76 @@ fn strip_verbatim(path: PathBuf) -> PathBuf {
         Some(rest) if rest.as_bytes().get(1) == Some(&b':') => PathBuf::from(rest),
         _ => path,
     }
+}
+
+/// The form a folder is kept in once opened: canonical, so the same folder
+/// reached two ways is one session, and spelled the way a shell can start in.
+/// On Windows a mapped network drive (`Z:\proj`) canonicalizes to its share
+/// (`\\server\share\proj`), and cmd.exe refuses a UNC working directory and
+/// starts in `C:\Windows` instead, so the drive-letter spelling is kept.
+fn session_root(root: PathBuf) -> PathBuf {
+    let Ok(canon) = root.canonicalize() else { return root };
+    let canon = strip_verbatim(canon);
+    if cfg!(windows) && canon.to_str().is_some_and(|s| s.starts_with(r"\\")) {
+        if let Ok(abs) = std::path::absolute(&root) {
+            if abs.to_str().is_some_and(|s| s.as_bytes().get(1) == Some(&b':')) {
+                return abs;
+            }
+        }
+    }
+    canon
+}
+
+/// Quotes a path for the shell the terminal runs. cmd.exe and PowerShell do
+/// not understand POSIX single quotes, and a Windows path is full of
+/// backslashes, so there a path is wrapped in double quotes, which a Windows
+/// file name can never contain.
+#[cfg(windows)]
+fn shell_escape(text: &str) -> String {
+    let safe = |c: char| c.is_ascii_alphanumeric() || r"_-.\/:~+=@,".contains(c);
+    if !text.is_empty() && text.chars().all(safe) {
+        text.to_string()
+    } else {
+        format!("\"{text}\"")
+    }
+}
+
+#[cfg(not(windows))]
+fn shell_escape(text: &str) -> String {
+    let safe = |c: char| c.is_ascii_alphanumeric() || "_-./~+=:@%,".contains(c);
+    if !text.is_empty() && text.chars().all(safe) {
+        text.to_string()
+    } else {
+        format!("'{}'", text.replace('\'', "'\\''"))
+    }
+}
+
+/// Shows `path` selected in the system file manager.
+fn reveal_in_file_manager(path: &Path) {
+    #[cfg(target_os = "macos")]
+    spawn_reaped(std::process::Command::new("open").arg("-R").arg(path));
+    #[cfg(target_os = "windows")]
+    {
+        // explorer wants `/select,<path>` as one argument; passed as two it
+        // opens the Documents folder instead.
+        let mut arg = std::ffi::OsString::from("/select,");
+        arg.push(path);
+        spawn_reaped(std::process::Command::new("explorer").arg(arg));
+    }
+    #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
+    spawn_reaped(std::process::Command::new("xdg-open").arg(path.parent().unwrap_or(path)));
+}
+
+/// Opens `path` in the application the system associates with it.
+fn open_with_default_app(path: &Path) {
+    #[cfg(target_os = "macos")]
+    spawn_reaped(std::process::Command::new("open").arg(path));
+    // explorer hands the file to its associated app (a folder opens in a new
+    // Explorer window) without a console flashing up as `cmd /c start` would.
+    #[cfg(target_os = "windows")]
+    spawn_reaped(std::process::Command::new("explorer").arg(path));
+    #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
+    spawn_reaped(std::process::Command::new("xdg-open").arg(path));
 }
 
 /// Runs a short helper such as `open` without waiting for it, and reaps it on
@@ -765,7 +830,7 @@ impl App {
     }
 
     pub fn add_session(&mut self, root: PathBuf, persist: bool) {
-        let root = root.canonicalize().map(strip_verbatim).unwrap_or(root);
+        let root = session_root(root);
         if persist {
             self.touch_recent(&root);
         }
@@ -2347,16 +2412,6 @@ impl App {
 
     // ----- file drop -----
 
-    /// Quotes a path for the shell unless it is entirely safe characters.
-    fn shell_escape(text: &str) -> String {
-        let safe = |c: char| c.is_ascii_alphanumeric() || "_-./~+=:@%,".contains(c);
-        if !text.is_empty() && text.chars().all(safe) {
-            text.to_string()
-        } else {
-            format!("'{}'", text.replace('\'', "'\\''"))
-        }
-    }
-
     pub fn file_drop_hover(&mut self, hovering: bool) {
         if hovering && !self.sessions.is_empty() {
             self.track_drop_pointer();
@@ -2503,7 +2558,7 @@ impl App {
             return;
         }
         self.finish_drop();
-        let escaped = Self::shell_escape(&path.display().to_string());
+        let escaped = shell_escape(&path.display().to_string());
         let Some(handle) = self.sessions.get_mut(self.active).and_then(Session::active_term_mut)
         else {
             self.update_chrome();
@@ -2626,12 +2681,8 @@ impl App {
                 "",
                 NameAction::NewFolder(idx, create_dir),
             ),
-            2 => {
-                spawn_reaped(std::process::Command::new("open").arg("-R").arg(&path));
-            }
-            3 => {
-                spawn_reaped(std::process::Command::new("open").arg(&path));
-            }
+            2 => reveal_in_file_manager(&path),
+            3 => open_with_default_app(&path),
             4 => {
                 if let Some(cb) = self.clipboard.as_mut() {
                     let _ = cb.set_text(path.display().to_string());
@@ -2689,9 +2740,7 @@ impl App {
     }
 
     fn trash_path(&mut self, idx: usize, path: PathBuf) {
-        let Some(trash) = dirs::home_dir().map(|h| h.join(".Trash")) else { return };
-        let target = Self::unique_path(&trash.join(path.file_name().unwrap_or_default()));
-        if let Err(err) = Self::move_path(&path, &target) {
+        if let Err(err) = Self::move_to_trash(&path) {
             eprintln!("tigriden: trash failed: {err}");
             return;
         }
@@ -2702,6 +2751,20 @@ impl App {
         let parent = path.parent().map(Path::to_path_buf).unwrap_or_default();
         self.refresh_dir(idx, &parent);
         self.update_chrome();
+    }
+
+    /// Windows: the Recycle Bin, so Explorer can restore the file.
+    #[cfg(windows)]
+    fn move_to_trash(path: &Path) -> Result<(), String> {
+        trash::delete(path).map_err(|e| e.to_string())
+    }
+
+    /// Elsewhere: ~/.Trash, under a fresh name if one is already there.
+    #[cfg(not(windows))]
+    fn move_to_trash(path: &Path) -> Result<(), String> {
+        let trash = dirs::home_dir().map(|h| h.join(".Trash")).ok_or("no home folder")?;
+        let target = Self::unique_path(&trash.join(path.file_name().unwrap_or_default()));
+        Self::move_path(path, &target).map_err(|e| e.to_string())
     }
 
     /// Drops any editor/viewer showing `path` (or something inside it) after
@@ -2992,7 +3055,7 @@ impl App {
 
     pub fn name_dialog_accept(&mut self, name: String) {
         let name = name.trim();
-        if name.is_empty() || name.contains('/') {
+        if name.is_empty() || name.contains(std::path::is_separator) {
             self.close_name_dialog();
             return;
         }
@@ -3464,5 +3527,48 @@ mod verbatim_tests {
         assert_eq!(f(r"\\?\UNC\srv\share\p"), PathBuf::from(r"\\srv\share\p"));
         assert_eq!(f(r"\\?\Volume{abc}\p"), PathBuf::from(r"\\?\Volume{abc}\p"));
         assert_eq!(f("/Users/me/proj"), PathBuf::from("/Users/me/proj"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn dropped_paths_are_quoted_for_cmd() {
+        use super::shell_escape;
+        assert_eq!(shell_escape(r"C:\work\a.txt"), r"C:\work\a.txt");
+        assert_eq!(shell_escape(r"C:\my work\a.txt"), r#""C:\my work\a.txt""#);
+        assert_eq!(shell_escape(r"C:\it's\a&b.txt"), r#""C:\it's\a&b.txt""#);
+    }
+
+    /// The terminal a folder opens with must start in that folder, not in
+    /// C:\Windows, which is where cmd.exe lands when its working directory
+    /// is a form it refuses.
+    #[cfg(windows)]
+    #[test]
+    fn first_terminal_starts_in_the_opened_folder() {
+        use crate::term::{TermHooks, TermSession};
+        use std::sync::atomic::AtomicU8;
+        use std::sync::Arc;
+
+        let dir = std::env::temp_dir().join(format!("tigriden start {}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let root = super::session_root(dir.clone());
+        assert!(!root.to_string_lossy().starts_with(r"\\"), "{}", root.display());
+
+        let hooks = TermHooks { repaint: Arc::new(|| {}), exited: Arc::new(|| {}) };
+        let term = TermSession::spawn(&root, 80, 24, (8, 16), 100, Arc::new(AtomicU8::new(0)), hooks)
+            .unwrap();
+        term.write(b"cd > where.txt\r".to_vec());
+        let out = dir.join("where.txt");
+        let mut seen = String::new();
+        for _ in 0..100 {
+            seen = std::fs::read_to_string(&out).unwrap_or_default();
+            if !seen.trim().is_empty() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        drop(term);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(PathBuf::from(seen.trim()), root);
     }
 }
