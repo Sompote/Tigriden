@@ -1,6 +1,6 @@
 # Tigriden — A Fast, Tiny End-to-End Research Workbench
 
-![Version](https://img.shields.io/badge/version-0.2.1-e8912d) ![License](https://img.shields.io/badge/license-MIT-blue) ![Platform](https://img.shields.io/badge/platform-macOS-lightgrey)
+![Version](https://img.shields.io/badge/version-0.2.2-e8912d) ![License](https://img.shields.io/badge/license-MIT-blue) ![Platform](https://img.shields.io/badge/platform-macOS-lightgrey)
 
 **From the coding agent that runs your experiments to the scientific paper you submit — one window for the whole thing.** An agentic coding workbench (per-folder terminals, a live file panel, change tracking with one-click rollback, a lightweight editor) with a document viewer bolted to the same window: your `.tex` shown as the page it compiles to, your PDFs as real pages, and the figures and data your code just produced next to both.
 
@@ -68,7 +68,7 @@ Paper and margins from `\documentclass` options and `geometry`; one or two colum
 
 No Rust needed — grab the prebuilt app from the [latest release](https://github.com/Sompote/Tigriden/releases/latest):
 
-1. Download **`Tigriden-0.2.1-macos-universal.app.zip`** (one download for both Apple Silicon and Intel).
+1. Download **`Tigriden-0.2.2-macos-universal.app.zip`** (one download for both Apple Silicon and Intel).
 2. Unzip and drag **Tigriden.app** into **/Applications**.
 3. First launch only: the app isn't notarized, so **right-click → Open → Open**, or run:
 
@@ -76,9 +76,9 @@ No Rust needed — grab the prebuilt app from the [latest release](https://githu
    xattr -d com.apple.quarantine /Applications/Tigriden.app
    ```
 
-Prefer a bare binary? The release also ships `tigriden-0.2.1-macos-arm64.tar.gz` (Apple Silicon) and `tigriden-0.2.1-macos-x86_64.tar.gz` (Intel) — untar and run `./tigriden`.
+Prefer a bare binary? The release also ships `tigriden-0.2.2-macos-arm64.tar.gz` (Apple Silicon) and `tigriden-0.2.2-macos-x86_64.tar.gz` (Intel) — untar and run `./tigriden`.
 
-**Windows** builds on the same release: unzip `tigriden-0.2.1-windows-x86_64.zip` and run `tigriden.exe`. It is built by CI on every tag rather than tested by hand — macOS is still the primary target — but the last three releases fixed what made it look broken on sight. 0.1.8: a config naming a font Windows does not have (Menlo, say) rendered the terminal in Segoe UI, the platform's *proportional* interface font. 0.1.9's mark stacking is platform-neutral code, and Windows falls back to Leelawadee UI for Thai — an OpenType face with real mark attachment, so tone marks sit slightly better there than under the Ayuthaya macOS reaches for. 0.2.0's Latin-layout fallback for Ctrl and ⌘ combos reads the physical key through winit, so it applies there as well. The frame cap, the reused frames and the file-watch switch added in 0.2.1 are platform-neutral code as well. One thing in 0.2.0 is macOS only: *Rendered* HTML needs WKWebView, so on Windows an HTML file opens in *Reader*. Terminal teardown still runs off the event loop there, with `Child::kill` in place of the process-group signals Unix gets.
+**Windows** builds on the same release: unzip `tigriden-0.2.2-windows-x86_64.zip` and run `tigriden.exe`. It is built by CI on every tag rather than tested by hand — macOS is still the primary target — but the last three releases fixed what made it look broken on sight. 0.1.8: a config naming a font Windows does not have (Menlo, say) rendered the terminal in Segoe UI, the platform's *proportional* interface font. 0.1.9's mark stacking is platform-neutral code, and Windows falls back to Leelawadee UI for Thai — an OpenType face with real mark attachment, so tone marks sit slightly better there than under the Ayuthaya macOS reaches for. 0.2.0's Latin-layout fallback for Ctrl and ⌘ combos reads the physical key through winit, so it applies there as well. The frame cap, the reused frames and the file-watch switch added in 0.2.1 are platform-neutral code as well. 0.2.2 is the first release whose Windows fixes were checked on a Windows machine: a test spawns the terminal in a folder and asks cmd.exe where it started. One thing in 0.2.0 is macOS only: *Rendered* HTML needs WKWebView, so on Windows an HTML file opens in *Reader*. Terminal teardown still runs off the event loop there, with `Child::kill` in place of the process-group signals Unix gets.
 
 <details>
 <summary><b>Build from source</b> (stable Rust required)</summary>
@@ -272,6 +272,18 @@ Only the PTY reader threads and the viewer's rasterizer/decoder workers run in t
 `cargo build --features framedump`, then run with `TIGRIDEN_DUMP=/tmp/frames` to dump both panes as PNGs. `TIGRIDEN_TEST_INPUT='claude\r'`, `TIGRIDEN_TEST_OPEN=path`, `TIGRIDEN_TEST_SETTINGS='style=vivid,font-size-step=2'`, `TIGRIDEN_TEST_CHANGES=1` (reports the Changes panel's tracking mode and contents around a write), `TIGRIDEN_TEST_CTXMENU=1` (runs the right-click menu's Copy and Select All against the terminal and reports what reached the clipboard), `TIGRIDEN_TEST_SCROLLBACK=up|down` (wheels the terminal and reports the mode, history size and resulting screen — the way to tell scrollback from alternate-screen scrolling) and `TIGRIDEN_TEST_WHEEL_UI=1` (dispatches a real scroll event through Slint's hit-testing, to prove wheel input still reaches the terminal) script the first session for headless testing. For the typeset LaTeX page there is a faster loop that needs no window: `TEX_DUMP=paper.tex TEX_DUMP_OUT=/tmp/tex TEX_DUMP_PAGES=3 TEX_DUMP_FROM=0 cargo test tex_sheet_dump -- --nocapture` writes one PNG per page.
 
 ## Changelog
+
+- **0.2.2** — **Windows works where it looked broken, and a big write no longer freezes the window.**
+
+  **The terminal starts in the folder you opened.** On Windows `canonicalize` returns a verbatim path (`\\?\C:\work\proj`), and cmd.exe does not accept that as a working directory, so every terminal started in `C:\Windows`. The session root now drops the prefix. A folder on a mapped network drive (`Z:\proj`) keeps its drive letter instead of becoming the `\\server\share` path cmd.exe also refuses.
+
+  **The file panel's Windows actions do something.** Reveal and Open called the macOS `open` command and now go through Explorer. Delete moved files into a plain `~\.Trash` folder and now sends them to the Recycle Bin. A file dropped on the terminal was typed in POSIX single quotes, which cmd.exe does not understand, and is now double-quoted. A new name containing `\` is refused, as `/` already was.
+
+  **A dataset write no longer freezes every window.** Each of the hundreds of thousands of watcher events such a write raises queued its own event-loop closure. The watcher now gathers paths into a set on its own thread with one delivery queued at a time, and past 4096 paths the batch becomes a full rescan.
+
+  **Fewer leftovers over a long run.** Helper processes and shells that exit on their own are reaped on a thread instead of staying zombies until Tigriden quits, and the allocator is asked once a minute to return freed pages to the system.
+
+  **Closing a terminal is its own button.** The close button used to appear inside a tab chip on hover, right beside the label, so a click meant to switch terminals often closed one. Tabs now only switch, and a separate button after `+` closes the active terminal when the session has more than one.
 
 - **0.2.1** — **What a window costs while an agent streams into it.**
 
