@@ -64,11 +64,33 @@ Paper and margins from `\documentclass` options and `geometry`; one or two colum
 
 </details>
 
-## Quick install (macOS)
+## Quick install
 
-No Rust needed — grab the prebuilt app from the [latest release](https://github.com/Sompote/Tigriden/releases/latest):
+No Rust needed: download a prebuilt build from the [releases page](https://github.com/Sompote/Tigriden/releases).
 
-1. Download **`Tigriden-0.2.2-macos-universal.app.zip`** (one download for both Apple Silicon and Intel).
+### Windows
+
+1. Download **`tigriden-0.2.2-windows-x86_64.zip`** from the [0.2.2 release](https://github.com/Sompote/Tigriden/releases/tag/v0.2.2) (64-bit Windows 10 or 11).
+2. Unzip it anywhere, e.g. `C:\Tools\Tigriden\`. There is no installer: the zip holds a single `tigriden.exe`.
+3. Run `tigriden.exe`. The binary isn't code-signed, so the first launch may show **"Windows protected your PC"**. Click **More info → Run anyway**.
+4. **File ▸ Add Folder** opens a project. Its terminal starts in that folder.
+
+What to expect on Windows:
+
+- **The shell is `cmd.exe`**, or whatever `%COMSPEC%` names. Agent CLIs such as `claude`, `codex` or `gemini` must be on the `PATH` that cmd.exe sees. To use PowerShell, type `powershell` (or `pwsh`) in the terminal, or add it to a preset.
+- **Shortcuts use Ctrl** where macOS uses ⌘: Ctrl+O Add Folder, Ctrl+T New Terminal, Ctrl+S Save, Ctrl+W Close.
+- **Settings and state** live in `%APPDATA%\tigriden\` (`config.toml` and `state.toml`). Clicking the config path at the bottom of **File ▸ Settings** shows the file in Explorer.
+- **The file panel uses Explorer and the Recycle Bin.** Reveal and Open go through Explorer, Delete sends files to the Recycle Bin, and a file dropped on the terminal is typed in double quotes.
+- **A mapped network drive works** (`Z:\project`). A folder opened only by its `\\server\share` path does not, because cmd.exe refuses a UNC working directory and starts in `C:\Windows`. Map the share to a drive letter first.
+- **HTML opens in Reader**, because *Rendered* HTML needs macOS WKWebView.
+
+0.2.2 is the first release whose Windows build was tested on a Windows machine. A test spawns the terminal in a folder and checks where cmd.exe starts. Earlier fixes also apply on Windows. Since 0.1.8, a configured font Windows lacks (Menlo, say) falls back to a monospaced family such as Cascadia Mono rather than Segoe UI. Thai uses Leelawadee UI, whose mark attachment stacks vowels and tone marks correctly (0.1.9). Ctrl combos on a non-Latin keyboard layout resolve by key position (0.2.0). Terminal teardown uses `Child::kill` rather than Unix process-group signals.
+
+### macOS
+
+0.2.2 shipped for Windows only, so the latest macOS build is [0.2.1](https://github.com/Sompote/Tigriden/releases/tag/v0.2.1):
+
+1. Download **`Tigriden-0.2.1-macos-universal.app.zip`** (one download for both Apple Silicon and Intel).
 2. Unzip and drag **Tigriden.app** into **/Applications**.
 3. First launch only: the app isn't notarized, so **right-click → Open → Open**, or run:
 
@@ -76,9 +98,7 @@ No Rust needed — grab the prebuilt app from the [latest release](https://githu
    xattr -d com.apple.quarantine /Applications/Tigriden.app
    ```
 
-Prefer a bare binary? The release also ships `tigriden-0.2.2-macos-arm64.tar.gz` (Apple Silicon) and `tigriden-0.2.2-macos-x86_64.tar.gz` (Intel) — untar and run `./tigriden`.
-
-**Windows** builds on the same release: unzip `tigriden-0.2.2-windows-x86_64.zip` and run `tigriden.exe`. It is built by CI on every tag rather than tested by hand — macOS is still the primary target — but the last three releases fixed what made it look broken on sight. 0.1.8: a config naming a font Windows does not have (Menlo, say) rendered the terminal in Segoe UI, the platform's *proportional* interface font. 0.1.9's mark stacking is platform-neutral code, and Windows falls back to Leelawadee UI for Thai — an OpenType face with real mark attachment, so tone marks sit slightly better there than under the Ayuthaya macOS reaches for. 0.2.0's Latin-layout fallback for Ctrl and ⌘ combos reads the physical key through winit, so it applies there as well. The frame cap, the reused frames and the file-watch switch added in 0.2.1 are platform-neutral code as well. 0.2.2 is the first release whose Windows fixes were checked on a Windows machine: a test spawns the terminal in a folder and asks cmd.exe where it started. One thing in 0.2.0 is macOS only: *Rendered* HTML needs WKWebView, so on Windows an HTML file opens in *Reader*. Terminal teardown still runs off the event loop there, with `Child::kill` in place of the process-group signals Unix gets.
+Prefer a bare binary? The 0.2.1 release also ships `tigriden-0.2.1-macos-arm64.tar.gz` (Apple Silicon) and `tigriden-0.2.1-macos-x86_64.tar.gz` (Intel). Untar either one and run `./tigriden`. To get the 0.2.2 changes on a Mac, build from source.
 
 <details>
 <summary><b>Build from source</b> (stable Rust required)</summary>
@@ -90,7 +110,9 @@ cargo build --release
 ./target/release/tigriden        # or ./bundle/make-app.sh for dist/Tigriden.app
 ```
 
-macOS is the primary target; Linux/Windows are untested but the stack is cross-platform.
+On Windows, run `target\release\tigriden.exe`. The build needs the MSVC toolchain (Visual Studio Build Tools with "Desktop development with C++"), and a release build takes about 10 minutes because of full LTO.
+
+macOS and Windows are both built. Linux is untested, but the stack is cross-platform.
 </details>
 
 ## Usage
