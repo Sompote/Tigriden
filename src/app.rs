@@ -371,6 +371,39 @@ pub fn native_modifier_state() -> (bool, bool, bool, bool) {
     (false, false, false, false)
 }
 
+thread_local! {
+    /// Ctrl alone is held, as the window's own modifier events report it.
+    static CTRL_ONLY_DOWN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// When Ctrl alone was last let go.
+    static CTRL_ONLY_UP_AT: std::cell::Cell<Option<std::time::Instant>> =
+        const { std::cell::Cell::new(None) };
+}
+
+/// Records the window's modifier state; fed from the winit event hook.
+pub fn note_modifiers(ctrl: bool, shift: bool, alt: bool, logo: bool) {
+    let ctrl_only = ctrl && !shift && !alt && !logo;
+    if CTRL_ONLY_DOWN.get() && !ctrl_only {
+        CTRL_ONLY_UP_AT.set(Some(std::time::Instant::now()));
+    }
+    CTRL_ONLY_DOWN.set(ctrl_only);
+}
+
+/// Whether a menu item being activated now came from its Ctrl+letter
+/// shortcut rather than a click: Ctrl alone is held, or was let go a moment
+/// ago. The time matters because Windows hands the menu command over after
+/// the key events, by which point a quick press has already released Ctrl.
+/// Only Windows needs it (see `App::forward_ctrl_to_term`); macOS shortcuts
+/// use ⌘ and never collide with terminal keys.
+fn ctrl_chord_held() -> bool {
+    if !cfg!(windows) {
+        return false;
+    }
+    CTRL_ONLY_DOWN.get()
+        || CTRL_ONLY_UP_AT
+            .get()
+            .is_some_and(|t| t.elapsed() < std::time::Duration::from_millis(500))
+}
+
 /// Elsewhere the slint-reported modifier is trustworthy.
 #[cfg(not(target_os = "macos"))]
 fn zoom_modifier_down() -> bool {
@@ -3113,9 +3146,35 @@ impl App {
         self.ui().map(|ui| ui.get_editor_focused()).unwrap_or(false)
     }
 
+    /// Sends Ctrl+`letter` to the terminal when that is what the key press
+    /// meant, and reports whether it did. Off macOS the menu shortcuts are
+    /// Ctrl+letter, the same keys a shell and the programs in it rely on
+    /// (Ctrl+C interrupts, Ctrl+W deletes a word, Ctrl+A goes to the start of
+    /// the line), and on Windows the native menu takes them before the
+    /// terminal ever sees the key. So while the terminal has focus and Ctrl
+    /// alone is physically held, the press is a terminal key, not the menu
+    /// command; a click on the menu item still runs the command.
+    pub fn forward_ctrl_to_term(&mut self, letter: char) -> bool {
+        if !self.ui().is_some_and(|ui| ui.get_term_focused()) || !ctrl_chord_held() {
+            return false;
+        }
+        let ctrl = Mods { ctrl: true, alt: false, meta: false, shift: false };
+        self.term_key(&letter.to_string(), ctrl)
+    }
+
+    fn term_selection(&self) -> Option<String> {
+        self.sessions
+            .get(self.active)
+            .and_then(Session::active_term)
+            .and_then(|h| h.term.term.lock().selection_to_string())
+            .filter(|text| !text.is_empty())
+    }
+
     pub fn menu_cut(&mut self) {
         if self.tree_focused() {
             self.tree_cut();
+        } else {
+            self.forward_ctrl_to_term('x');
         }
     }
 
@@ -3124,8 +3183,20 @@ impl App {
             self.tree_copy();
         } else if self.editor_focused() {
             self.editor_key("c", Mods { ctrl: false, alt: false, meta: true, shift: false });
+        } else if self.term_selection().is_none() && self.forward_ctrl_to_term('c') {
+            // Nothing selected: Ctrl+C interrupts, as in Windows Terminal.
         } else {
             self.term_shortcut("c");
+            // Clear the copied selection when it came from the keyboard, so
+            // the next Ctrl+C interrupts instead of copying the same text.
+            if ctrl_chord_held() {
+                if let Some(handle) =
+                    self.sessions.get_mut(self.active).and_then(Session::active_term_mut)
+                {
+                    handle.term.term.lock().selection = None;
+                }
+                self.render_term();
+            }
         }
     }
 
@@ -3142,10 +3213,29 @@ impl App {
     pub fn menu_select_all(&mut self) {
         if self.editor_focused() {
             self.editor_key("a", Mods { ctrl: false, alt: false, meta: true, shift: false });
+        } else if !self.forward_ctrl_to_term('a')
+            && self.ui().is_some_and(|ui| ui.get_term_focused())
+        {
+            self.term_select_all();
+        }
+    }
+
+    pub fn menu_save(&mut self) {
+        if !self.forward_ctrl_to_term('s') {
+            self.save_editor();
+        }
+    }
+
+    pub fn menu_new_terminal(&mut self) {
+        if !self.forward_ctrl_to_term('t') {
+            self.new_terminal_active();
         }
     }
 
     pub fn menu_close_terminal(&mut self) {
+        if self.forward_ctrl_to_term('w') {
+            return;
+        }
         if let Some(session) = self.sessions.get(self.active) {
             let tab = session.active_term;
             self.close_terminal(tab);

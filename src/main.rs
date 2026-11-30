@@ -170,6 +170,12 @@ fn open_window(config: config::Config, recents: Vec<PathBuf>, opts: WindowOpts) 
 
 fn wire_callbacks(ui: &MainWindow, app_id: u64) {
     ui.on_add_folder(move || {
+        // Ctrl+O typed into the terminal on Windows is the terminal's key.
+        let mut forwarded = false;
+        with_app_id(app_id, |app| forwarded = app.forward_ctrl_to_term('o'));
+        if forwarded {
+            return;
+        }
         if let Some(folder) = rfd::FileDialog::new().pick_folder() {
             with_app_id(app_id, |app| app.add_session(folder, true));
         }
@@ -198,10 +204,10 @@ fn wire_callbacks(ui: &MainWindow, app_id: u64) {
     ui.on_close_session(move |idx| with_app_id(app_id, |app| app.close_session(idx as usize)));
     ui.on_preset_clicked(move |idx| with_app_id(app_id, |app| app.preset_clicked(idx as usize)));
     ui.on_term_tab_clicked(move |tab| with_app_id(app_id, |app| app.term_tab_clicked(tab as usize)));
-    ui.on_new_terminal(move || with_app_id(app_id, |app| app.new_terminal_active()));
+    ui.on_new_terminal(move || with_app_id(app_id, |app| app.menu_new_terminal()));
     ui.on_close_terminal(move |tab| with_app_id(app_id, |app| app.close_terminal(tab as usize)));
     ui.on_split_changed(move || with_app_id(app_id, |app| app.split_changed()));
-    ui.on_menu_save(move || with_app_id(app_id, |app| app.save_editor()));
+    ui.on_menu_save(move || with_app_id(app_id, |app| app.menu_save()));
     ui.on_menu_cut(move || with_app_id(app_id, |app| app.menu_cut()));
     ui.on_menu_copy(move || with_app_id(app_id, |app| app.menu_copy()));
     ui.on_menu_paste(move || with_app_id(app_id, |app| app.menu_paste()));
@@ -263,6 +269,16 @@ fn wire_callbacks(ui: &MainWindow, app_id: u64) {
     // External file drops arrive as winit events the Slint DropArea never
     // sees; forward them to the active terminal as a typed path.
     ui.window().on_winit_window_event(move |_, event| match event {
+        winit::event::WindowEvent::ModifiersChanged(mods) => {
+            let state = mods.state();
+            app::note_modifiers(
+                state.control_key(),
+                state.shift_key(),
+                state.alt_key(),
+                state.super_key(),
+            );
+            EventResult::Propagate
+        }
         // Remember where the key sits on the board: by the time slint hands us
         // the event, only the character the layout types is left.
         winit::event::WindowEvent::KeyboardInput { event, .. } => {
