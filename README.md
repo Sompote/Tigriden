@@ -1,6 +1,6 @@
 # Tigriden — A Fast, Tiny End-to-End Research Workbench
 
-![Version](https://img.shields.io/badge/version-0.2.2-e8912d) ![License](https://img.shields.io/badge/license-MIT-blue) ![Platform](https://img.shields.io/badge/platform-macOS-lightgrey)
+![Version](https://img.shields.io/badge/version-0.2.3-e8912d) ![License](https://img.shields.io/badge/license-MIT-blue) ![Platform](https://img.shields.io/badge/platform-macOS-lightgrey)
 
 **From the coding agent that runs your experiments to the scientific paper you submit — one window for the whole thing.** An agentic coding workbench (per-folder terminals, a live file panel, change tracking with one-click rollback, a lightweight editor) with a document viewer bolted to the same window: your `.tex` shown as the page it compiles to, your PDFs as real pages, and the figures and data your code just produced next to both.
 
@@ -70,7 +70,7 @@ No Rust needed: download a prebuilt build from the [releases page](https://githu
 
 ### Windows
 
-1. Download **`tigriden-0.2.2-windows-x86_64.zip`** from the [0.2.2 release](https://github.com/Sompote/Tigriden/releases/tag/v0.2.2) (64-bit Windows 10 or 11).
+1. Download **`tigriden-0.2.3-windows-x86_64.zip`** from the [0.2.3 release](https://github.com/Sompote/Tigriden/releases/tag/v0.2.3) (64-bit Windows 10 or 11).
 2. Unzip it anywhere, e.g. `C:\Tools\Tigriden\`. There is no installer: the zip holds a single `tigriden.exe`.
 3. Run `tigriden.exe`. The binary isn't code-signed, so the first launch may show **"Windows protected your PC"**. Click **More info → Run anyway**.
 4. **File ▸ Add Folder** opens a project. Its terminal starts in that folder.
@@ -79,16 +79,17 @@ What to expect on Windows:
 
 - **The shell is `cmd.exe`**, or whatever `%COMSPEC%` names. Agent CLIs such as `claude`, `codex` or `gemini` must be on the `PATH` that cmd.exe sees. To use PowerShell, type `powershell` (or `pwsh`) in the terminal, or add it to a preset.
 - **Shortcuts use Ctrl** where macOS uses ⌘: Ctrl+O Add Folder, Ctrl+T New Terminal, Ctrl+S Save, Ctrl+W Close.
+- **In the terminal, Ctrl keys belong to the program.** Ctrl+C interrupts, or copies when text is selected, as in Windows Terminal. Ctrl+W, O, T, S, A and X also go to the program, so a shell or an agent gets them. Ctrl+V pastes. To run those menu commands while the terminal has focus, pick them from the menu.
 - **Settings and state** live in `%APPDATA%\tigriden\` (`config.toml` and `state.toml`). Clicking the config path at the bottom of **File ▸ Settings** shows the file in Explorer.
 - **The file panel uses Explorer and the Recycle Bin.** Reveal and Open go through Explorer, Delete sends files to the Recycle Bin, and a file dropped on the terminal is typed in double quotes.
 - **A mapped network drive works** (`Z:\project`). A folder opened only by its `\\server\share` path does not, because cmd.exe refuses a UNC working directory and starts in `C:\Windows`. Map the share to a drive letter first.
 - **HTML opens in Reader**, because *Rendered* HTML needs macOS WKWebView.
 
-0.2.2 is the first release whose Windows build was tested on a Windows machine. A test spawns the terminal in a folder and checks where cmd.exe starts. Earlier fixes also apply on Windows. Since 0.1.8, a configured font Windows lacks (Menlo, say) falls back to a monospaced family such as Cascadia Mono rather than Segoe UI. Thai uses Leelawadee UI, whose mark attachment stacks vowels and tone marks correctly (0.1.9). Ctrl combos on a non-Latin keyboard layout resolve by key position (0.2.0). Terminal teardown uses `Child::kill` rather than Unix process-group signals.
+0.2.2 was the first release whose Windows build was tested on a Windows machine, and 0.2.3 fixes what a full pass through the app there found: icons drawn as empty boxes, and Ctrl+C unable to stop a program. Earlier fixes also apply on Windows. Since 0.1.8, a configured font Windows lacks (Menlo, say) falls back to a monospaced family such as Cascadia Mono rather than Segoe UI. Thai uses Leelawadee UI, whose mark attachment stacks vowels and tone marks correctly (0.1.9). Ctrl combos on a non-Latin keyboard layout resolve by key position (0.2.0). Terminal teardown uses `Child::kill` rather than Unix process-group signals.
 
 ### macOS
 
-0.2.2 shipped for Windows only, so the latest macOS build is [0.2.1](https://github.com/Sompote/Tigriden/releases/tag/v0.2.1):
+0.2.2 and 0.2.3 shipped for Windows only, so the latest macOS build is [0.2.1](https://github.com/Sompote/Tigriden/releases/tag/v0.2.1):
 
 1. Download **`Tigriden-0.2.1-macos-universal.app.zip`** (one download for both Apple Silicon and Intel).
 2. Unzip and drag **Tigriden.app** into **/Applications**.
@@ -98,7 +99,7 @@ What to expect on Windows:
    xattr -d com.apple.quarantine /Applications/Tigriden.app
    ```
 
-Prefer a bare binary? The 0.2.1 release also ships `tigriden-0.2.1-macos-arm64.tar.gz` (Apple Silicon) and `tigriden-0.2.1-macos-x86_64.tar.gz` (Intel). Untar either one and run `./tigriden`. To get the 0.2.2 changes on a Mac, build from source.
+Prefer a bare binary? The 0.2.1 release also ships `tigriden-0.2.1-macos-arm64.tar.gz` (Apple Silicon) and `tigriden-0.2.1-macos-x86_64.tar.gz` (Intel). Untar either one and run `./tigriden`. To get the 0.2.2 and 0.2.3 changes on a Mac, build from source.
 
 <details>
 <summary><b>Build from source</b> (stable Rust required)</summary>
@@ -294,6 +295,12 @@ Only the PTY reader threads and the viewer's rasterizer/decoder workers run in t
 `cargo build --features framedump`, then run with `TIGRIDEN_DUMP=/tmp/frames` to dump both panes as PNGs. `TIGRIDEN_TEST_INPUT='claude\r'`, `TIGRIDEN_TEST_OPEN=path`, `TIGRIDEN_TEST_SETTINGS='style=vivid,font-size-step=2'`, `TIGRIDEN_TEST_CHANGES=1` (reports the Changes panel's tracking mode and contents around a write), `TIGRIDEN_TEST_CTXMENU=1` (runs the right-click menu's Copy and Select All against the terminal and reports what reached the clipboard), `TIGRIDEN_TEST_SCROLLBACK=up|down` (wheels the terminal and reports the mode, history size and resulting screen — the way to tell scrollback from alternate-screen scrolling) and `TIGRIDEN_TEST_WHEEL_UI=1` (dispatches a real scroll event through Slint's hit-testing, to prove wheel input still reaches the terminal) script the first session for headless testing. For the typeset LaTeX page there is a faster loop that needs no window: `TEX_DUMP=paper.tex TEX_DUMP_OUT=/tmp/tex TEX_DUMP_PAGES=3 TEX_DUMP_FROM=0 cargo test tex_sheet_dump -- --nocapture` writes one PNG per page.
 
 ## Changelog
+
+- **0.2.3** — **Windows: icons that draw, and Ctrl+C that stops a program.**
+
+  **Ctrl+C reaches the terminal.** Off macOS the menu shortcuts are Ctrl+letter, and Windows' native menu takes Ctrl+C, W, O, T, S, A and X before the terminal sees them. Ctrl+C ran Copy and could not interrupt a program, Claude Code included, and Ctrl+W closed the terminal tab instead of deleting a word. While the terminal has focus, those keys now go to the program. Ctrl+C copies when text is selected and interrupts otherwise, as in Windows Terminal, and Ctrl+V still pastes. Clicking the menu item still runs the command.
+
+  **Icons instead of empty boxes.** Windows' interface font has no ▸ ▾ ✕ ↺ ⟳ glyphs, so the folder arrows, close buttons, the discard-all arrow, the Recent button and the settings dropdown arrow showed as empty boxes. They are now drawn as vector shapes, the same on every platform.
 
 - **0.2.2** — **Windows works where it looked broken, and a big write no longer freezes the window.**
 
