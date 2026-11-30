@@ -56,8 +56,7 @@ pub fn detect(root: &Path) -> Option<Tracking> {
         return Some(Tracking::Git);
     }
     let name = root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let dir = dirs::config_dir()?
-        .join("tigriden")
+    let dir = crate::config::config_dir()?
         .join("snapshots")
         .join(format!("{name}-{:016x}", fnv1a(&root.to_string_lossy())));
     Some(Tracking::Shadow(dir))

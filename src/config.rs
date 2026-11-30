@@ -266,7 +266,13 @@ pub struct PersistedState {
     pub recent_folders: Vec<PathBuf>,
 }
 
-fn config_dir() -> Option<PathBuf> {
+pub fn config_dir() -> Option<PathBuf> {
+    // Test builds: $TIGRIDEN_CONFIG_DIR keeps a scripted run's config and
+    // state away from the user's own.
+    #[cfg(feature = "framedump")]
+    if let Some(dir) = std::env::var_os("TIGRIDEN_CONFIG_DIR") {
+        return Some(PathBuf::from(dir));
+    }
     dirs::config_dir().map(|d| d.join("tigriden"))
 }
 
