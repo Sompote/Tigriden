@@ -1,6 +1,6 @@
 # Tigriden — A Fast, Tiny End-to-End Research Workbench
 
-![Version](https://img.shields.io/badge/version-0.2.3-e8912d) ![License](https://img.shields.io/badge/license-MIT-blue) ![Platform](https://img.shields.io/badge/platform-macOS-lightgrey)
+![Version](https://img.shields.io/badge/version-0.2.3-e8912d) ![License](https://img.shields.io/badge/license-MIT-blue) ![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Windows-lightgrey)
 
 **From the coding agent that runs your experiments to the scientific paper you submit — one window for the whole thing.** An agentic coding workbench (per-folder terminals, a live file panel, change tracking with one-click rollback, a lightweight editor) with a document viewer bolted to the same window: your `.tex` shown as the page it compiles to, your PDFs as real pages, and the figures and data your code just produced next to both.
 
@@ -78,14 +78,36 @@ No Rust needed: download a prebuilt build from the [releases page](https://githu
 What to expect on Windows:
 
 - **The shell is `cmd.exe`**, or whatever `%COMSPEC%` names. Agent CLIs such as `claude`, `codex` or `gemini` must be on the `PATH` that cmd.exe sees. To use PowerShell, type `powershell` (or `pwsh`) in the terminal, or add it to a preset.
-- **Shortcuts use Ctrl** where macOS uses ⌘: Ctrl+O Add Folder, Ctrl+T New Terminal, Ctrl+S Save, Ctrl+W Close.
-- **In the terminal, Ctrl keys belong to the program.** Ctrl+C interrupts, or copies when text is selected, as in Windows Terminal. Ctrl+W, O, T, S, A and X also go to the program, so a shell or an agent gets them. Ctrl+V pastes. To run those menu commands while the terminal has focus, pick them from the menu.
+- **Shortcuts use Ctrl** where macOS uses ⌘: Ctrl+O Add Folder, Ctrl+T New Terminal, Ctrl+S Save, Ctrl+W Close Terminal, Ctrl+Shift+W Close Folder. They apply when the file panel or the editor has focus.
+- **In the terminal, Ctrl keys belong to the program**, as in Windows Terminal:
+
+  | Key | With the terminal focused |
+  |-----|---------------------------|
+  | Ctrl+C | Copies the selection if there is one; otherwise interrupts the running program (Claude Code included) |
+  | Ctrl+V | Pastes |
+  | Ctrl+W, O, T, S, A, X | Go to the shell or agent: Ctrl+W deletes a word, Ctrl+A goes to the line start, and so on |
+
+  To run one of those menu commands while the terminal has focus, pick it from the menu, or click the file panel first.
 - **Settings and state** live in `%APPDATA%\tigriden\` (`config.toml` and `state.toml`). Clicking the config path at the bottom of **File ▸ Settings** shows the file in Explorer.
 - **The file panel uses Explorer and the Recycle Bin.** Reveal and Open go through Explorer, Delete sends files to the Recycle Bin, and a file dropped on the terminal is typed in double quotes.
 - **A mapped network drive works** (`Z:\project`). A folder opened only by its `\\server\share` path does not, because cmd.exe refuses a UNC working directory and starts in `C:\Windows`. Map the share to a drive letter first.
 - **HTML opens in Reader**, because *Rendered* HTML needs macOS WKWebView.
 
-0.2.2 was the first release whose Windows build was tested on a Windows machine, and 0.2.3 fixes what a full pass through the app there found: icons drawn as empty boxes, and Ctrl+C unable to stop a program. Earlier fixes also apply on Windows. Since 0.1.8, a configured font Windows lacks (Menlo, say) falls back to a monospaced family such as Cascadia Mono rather than Segoe UI. Thai uses Leelawadee UI, whose mark attachment stacks vowels and tone marks correctly (0.1.9). Ctrl combos on a non-Latin keyboard layout resolve by key position (0.2.0). Terminal teardown uses `Child::kill` rather than Unix process-group signals.
+**Tested on Windows 10** (0.2.3), by driving the real app on a Windows machine:
+
+- **Terminal:** starts in the opened folder, including one with a space in its name; runs commands; shows Thai; opens and switches tabs; scrolls back through history; right-click Copy and Select All.
+- **Viewer:** LaTeX typeset on its class's page (title, abstract, numbered equations, citations), Markdown with math, PDF pages, images, CSV tables, and HTML in Reader.
+- **Editor:** opens code with syntax highlighting.
+- **File panel:** updates live as files change, and creates files and folders.
+- **Changes panel:** tracks a git folder and a folder without git.
+- **Dropping a file on the terminal:** types its path in double quotes.
+
+0.2.3 fixed what that pass found: the sidebar icons were drawn as empty boxes, and Ctrl+C could not stop a program. Earlier fixes apply on Windows too:
+- A configured font Windows lacks (Menlo, say) falls back to a monospaced family such as Cascadia Mono, not Segoe UI (0.1.8).
+- Thai uses Leelawadee UI, which stacks vowels and tone marks correctly (0.1.9).
+- Ctrl combos on a non-Latin keyboard layout resolve by key position (0.2.0).
+
+Terminal teardown uses `Child::kill` rather than Unix process-group signals.
 
 ### macOS
 
@@ -111,9 +133,9 @@ cargo build --release
 ./target/release/tigriden        # or ./bundle/make-app.sh for dist/Tigriden.app
 ```
 
-On Windows, run `target\release\tigriden.exe`. The build needs the MSVC toolchain (Visual Studio Build Tools with "Desktop development with C++"), and a release build takes about 10 minutes because of full LTO.
+On Windows, run `target\release\tigriden.exe`. The build needs the MSVC toolchain (Visual Studio Build Tools with "Desktop development with C++"). A release build uses full LTO, so it takes several minutes, longer the first time while dependencies compile.
 
-macOS and Windows are both built. Linux is untested, but the stack is cross-platform.
+macOS and Windows are both built and tested. Linux is untested, but the stack is cross-platform.
 </details>
 
 ## Usage
@@ -292,7 +314,7 @@ Only the PTY reader threads and the viewer's rasterizer/decoder workers run in t
 
 ### Debug builds
 
-`cargo build --features framedump`, then run with `TIGRIDEN_DUMP=/tmp/frames` to dump both panes as PNGs. `TIGRIDEN_TEST_INPUT='claude\r'`, `TIGRIDEN_TEST_OPEN=path`, `TIGRIDEN_TEST_SETTINGS='style=vivid,font-size-step=2'`, `TIGRIDEN_TEST_CHANGES=1` (reports the Changes panel's tracking mode and contents around a write), `TIGRIDEN_TEST_CTXMENU=1` (runs the right-click menu's Copy and Select All against the terminal and reports what reached the clipboard), `TIGRIDEN_TEST_SCROLLBACK=up|down` (wheels the terminal and reports the mode, history size and resulting screen — the way to tell scrollback from alternate-screen scrolling) and `TIGRIDEN_TEST_WHEEL_UI=1` (dispatches a real scroll event through Slint's hit-testing, to prove wheel input still reaches the terminal) script the first session for headless testing. For the typeset LaTeX page there is a faster loop that needs no window: `TEX_DUMP=paper.tex TEX_DUMP_OUT=/tmp/tex TEX_DUMP_PAGES=3 TEX_DUMP_FROM=0 cargo test tex_sheet_dump -- --nocapture` writes one PNG per page.
+`cargo build --features framedump`, then run with `TIGRIDEN_DUMP=/tmp/frames` to dump both panes as PNGs. `TIGRIDEN_CONFIG_DIR=dir` points the run at its own config, state and snapshot folder, so a scripted run never touches your real settings. `TIGRIDEN_TEST_INPUT='claude\r'`, `TIGRIDEN_TEST_OPEN=path`, `TIGRIDEN_TEST_SETTINGS='style=vivid,font-size-step=2'`, `TIGRIDEN_TEST_CHANGES=1` (reports the Changes panel's tracking mode and contents around a write), `TIGRIDEN_TEST_CTXMENU=1` (runs the right-click menu's Copy and Select All against the terminal and reports what reached the clipboard), `TIGRIDEN_TEST_SCROLLBACK=up|down` (wheels the terminal and reports the mode, history size and resulting screen — the way to tell scrollback from alternate-screen scrolling) and `TIGRIDEN_TEST_WHEEL_UI=1` (dispatches a real scroll event through Slint's hit-testing, to prove wheel input still reaches the terminal) script the first session for headless testing. For the typeset LaTeX page there is a faster loop that needs no window: `TEX_DUMP=paper.tex TEX_DUMP_OUT=/tmp/tex TEX_DUMP_PAGES=3 TEX_DUMP_FROM=0 cargo test tex_sheet_dump -- --nocapture` writes one PNG per page.
 
 ## Changelog
 
@@ -374,7 +396,8 @@ Elsewhere:
 - [ ] Editor tabs (currently one open file per session)
 - [x] PDF page rendering *(done in 0.1.3)*
 - [x] LaTeX typeset on the class's own page *(done in 0.1.7)*
-- [ ] Linux / Windows testing
+- [x] Windows testing *(done in 0.2.3)*
+- [ ] Linux testing
 
 ## License
 
