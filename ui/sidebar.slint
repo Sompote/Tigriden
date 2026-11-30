@@ -1,5 +1,6 @@
 import { ListView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
+import { Icon } from "icons.slint";
 
 // kind: 0 = session header, 1 = directory, 2 = file
 export struct TreeRow {
@@ -99,12 +100,11 @@ component TreeRowDelegate inherits Rectangle {
         padding-right: 6px;
         spacing: 5px;
 
-        if data.kind != 2 && data.kind != 4: Text {
+        if data.kind != 2 && data.kind != 4: Icon {
             width: 12px;
-            text: data.expanded ? "▾" : "▸";
+            size: 9px;
+            name: data.expanded ? "chevron-down" : "chevron-right";
             color: Theme.text-dim;
-            font-size: Theme.font-size-tiny - 1px;
-            vertical-alignment: center;
         }
         if data.kind == 2 || data.kind == 4: Rectangle { width: 12px; }
 
@@ -121,12 +121,10 @@ component TreeRowDelegate inherits Rectangle {
         // Remove-from-workbench button (the folder stays in Recent).
         if data.kind == 0: close-touch := TouchArea {
             width: 18px;
-            Text {
-                text: "✕";
+            Icon {
+                name: "close";
+                size: 8px;
                 color: close-touch.has-hover ? Theme.text : Theme.text-dim;
-                font-size: Theme.font-size-tiny - 1px;
-                vertical-alignment: center;
-                horizontal-alignment: center;
             }
             clicked => { root.closed(); }
         }
@@ -134,12 +132,10 @@ component TreeRowDelegate inherits Rectangle {
         // Discard-all button on the Changes subheader.
         if data.kind == 3: discard-touch := TouchArea {
             width: 18px;
-            Text {
-                text: "↺";
+            Icon {
+                name: "undo";
+                size: 11px;
                 color: discard-touch.has-hover ? Theme.text : Theme.text-dim;
-                font-size: Theme.font-size-tiny;
-                vertical-alignment: center;
-                horizontal-alignment: center;
             }
             clicked => { root.context(10); }
         }
@@ -283,12 +279,10 @@ export component Sidebar inherits Rectangle {
                                     }
                                     forget-touch := TouchArea {
                                         width: 18px;
-                                        Text {
-                                            text: "✕";
+                                        Icon {
+                                            name: "close";
+                                            size: 8px;
                                             color: forget-touch.has-hover ? Theme.text : Theme.text-dim;
-                                            font-size: Theme.font-size-tiny - 1px;
-                                            vertical-alignment: center;
-                                            horizontal-alignment: center;
                                         }
                                         clicked => { root.recent-forget(i); }
                                     }
@@ -325,12 +319,11 @@ export component Sidebar inherits Rectangle {
                         background: recent-touch.has-hover ? Theme.panel-hover : transparent;
                         border-width: 1px;
                         border-color: Theme.border;
-                        Text {
-                            text: "⟳";
+                        Icon {
+                            name: "recent";
+                            size: 15px;
+                            stroke-width: 1.5px;
                             color: Theme.accent;
-                            font-size: Theme.font-size-large;
-                            vertical-alignment: center;
-                            horizontal-alignment: center;
                         }
                     }
                     clicked => { recent-popup.show(); }

@@ -1,5 +1,6 @@
 import { Button, ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
+import { Icon } from "icons.slint";
 
 export struct AccentOption {
     id: string,
@@ -79,11 +80,10 @@ component FontPicker inherits VerticalLayout {
                     overflow: elide;
                     horizontal-stretch: 1;
                 }
-                Text {
-                    text: root.open ? "▴" : "▾";
+                Icon {
+                    name: root.open ? "chevron-up" : "chevron-down";
+                    size: 9px;
                     color: Theme.text-dim;
-                    font-size: Theme.font-size-tiny;
-                    vertical-alignment: center;
                 }
             }
 
@@ -213,12 +213,10 @@ export component SettingsDialog inherits Rectangle {
                     }
                     close-touch := TouchArea {
                         width: 28px;
-                        Text {
-                            text: "✕";
+                        Icon {
+                            name: "close";
+                            size: 10px;
                             color: close-touch.has-hover ? Theme.text : Theme.text-dim;
-                            font-size: Theme.font-size-small;
-                            vertical-alignment: center;
-                            horizontal-alignment: center;
                         }
                         clicked => { root.close(); }
                     }
@@ -546,7 +544,7 @@ export component SettingsDialog inherits Rectangle {
                         }
 
                         Text {
-                            text: "Applies to windows opened from now on; File ▸ Show Changes Panel toggles this window.";
+                            text: "Applies to windows opened from now on; File › Show Changes Panel toggles this window.";
                             color: Theme.text-dim;
                             font-size: Theme.font-size-tiny;
                             wrap: word-wrap;

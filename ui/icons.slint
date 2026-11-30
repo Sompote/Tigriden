@@ -1,0 +1,36 @@
+// Small UI symbols drawn as vector paths rather than typed as text. The
+// interface font Windows offers (Segoe UI) has no ▸ ▾ ▴ ✕ ↺ ⟳ glyphs, and
+// the renderer does not fall back to a font that has them, so typed symbols
+// showed up there as empty boxes. A path draws the same on every platform.
+export component Icon {
+    /// chevron-right, chevron-down, chevron-up, close, undo or recent.
+    in property <string> name;
+    in property <color> color;
+    in property <length> size: 9px;
+    in property <length> stroke-width: 1.3px;
+
+    min-width: root.size;
+    min-height: root.size;
+
+    Path {
+        width: root.size;
+        height: root.size;
+        viewbox-width: 10;
+        viewbox-height: 10;
+        stroke: root.color;
+        stroke-width: root.stroke-width;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+        fill: transparent;
+        commands:
+            root.name == "chevron-right" ? "M 3.5 1.5 L 7 5 L 3.5 8.5"
+            : root.name == "chevron-down" ? "M 1.5 3.5 L 5 7 L 8.5 3.5"
+            : root.name == "chevron-up" ? "M 1.5 6.5 L 5 3 L 8.5 6.5"
+            : root.name == "close" ? "M 1.5 1.5 L 8.5 8.5 M 8.5 1.5 L 1.5 8.5"
+            // An anticlockwise open circle with its arrowhead at the top.
+            : root.name == "undo" ? "M 5 1.5 A 3.5 3.5 0 1 1 1.5 5 M 6.6 0 L 5 1.5 L 6.6 3"
+            // A clock face: the Recent folders list.
+            : root.name == "recent" ? "M 5 0.8 A 4.2 4.2 0 1 1 4.99 0.8 M 5 2.6 L 5 5 L 6.8 6.2"
+            : "";
+    }
+}
